@@ -1,0 +1,40 @@
+name: Veckorapport
+on:
+  schedule:
+    # UTC: 12:00 motsvarar 14:00 sommartid (CEST), 13:00 motsvarar 14:00 vintertid (CET).
+    - cron: "0 12 * * 5"
+    - cron: "0 13 * * 5"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Antal dagar bakåt
+        default: "7"
+permissions:
+  contents: read
+  issues: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Hemligheterna ges bara till detta steg, inte till npm ci.
+      # Vid schemalagd körning körs rapporten bara kl 14 svensk tid (--check-schedule).
+      - name: Skapa veckorapport
+        run: npx tsx src/index.ts ${{ github.event_name == 'schedule' && '--check-schedule' || '' }}
+        env:
+          SOURCE_REPO: ${{ vars.SOURCE_REPO }}
+          SOURCE_REPO_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
+          TARGET_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DAYS: ${{ inputs.days || '7' }}
